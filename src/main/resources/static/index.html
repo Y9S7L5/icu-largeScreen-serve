@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>重症医学科护理工作一览表</title>
+    <!-- 安卓/电视浏览器：支持添加到主屏幕后全屏运行（无地址栏） -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#12305e">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="board">
+    <!-- 右上角空白处悬浮图标（绝对定位，不占版面） -->
+    <div class="corner-icons">
+        <button type="button" id="modeBtn" class="icon-plain" title="切换夜间/白间模式" aria-label="切换模式">🌙</button>
+        <button type="button" id="fsBtn" class="icon-plain" title="全屏/退出全屏" aria-label="全屏">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+            </svg>
+        </button>
+    </div>
+    <header class="board-header">
+        <div class="title"><span class="dept">重症医学科</span><span class="main-title">护理工作一览表</span></div>
+        <div class="meta">
+            <span class="date" id="dateText">--</span>
+            <span class="refresh-info">自动刷新：<b id="nextRefresh">--:--</b>　上次刷新：<b id="lastRefresh">--</b></span>
+            <button type="button" id="refreshBtn" class="btn">立即刷新</button>
+            <button type="button" id="editBtn" class="btn">填 写</button>
+        </div>
+    </header>
+
+    <div id="errorBar" class="error-bar" hidden></div>
+
+    <main class="cols">
+        <!-- ================= 左列（50%） ================= -->
+        <section class="col">
+            <!-- 总人数 + 手术（固定宽） + 转床（占剩余空间） -->
+            <div class="row row-top">
+                <div class="cell">
+                    <div class="cell-label">总人数</div>
+                    <div class="cell-value num" id="total">-</div>
+                </div>
+                <div class="cell">
+                    <div class="cell-label">手术</div>
+                    <div class="cell-value num" id="surgery">-</div>
+                </div>
+                <div class="cell cell-grow">
+                    <div class="cell-label">转床</div>
+                    <div class="cell-value">
+                        <span class="num" id="transferCount"></span>
+                        <span class="beds" id="transferBeds"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- 入院 + 出院（表头式：上排表头、下排数据） -->
+            <div class="row row-hdr">
+                <div class="cell">
+                    <div class="cell-label">入院</div>
+                    <div class="cell-value">
+                        <span class="num" id="admissionCount"></span>
+                        <span class="beds" id="admissionBeds"></span>
+                    </div>
+                </div>
+                <div class="cell">
+                    <div class="cell-label">出院</div>
+                    <div class="cell-value">
+                        <span class="num" id="dischargeCount"></span>
+                        <span class="beds" id="dischargeBeds"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- 三个风险：标头在上、床号在下 -->
+            <div class="row row-hdr">
+                <div class="cell">
+                    <div class="cell-label">防跌倒/坠床<span class="sub">高风险</span></div>
+                    <div class="cell-value beds" id="fallRiskBeds"></div>
+                </div>
+                <div class="cell">
+                    <div class="cell-label">防压力性损伤<span class="sub">高风险</span></div>
+                    <div class="cell-value beds" id="pressureRiskBeds"></div>
+                </div>
+                <div class="cell">
+                    <div class="cell-label">防导管滑脱<span class="sub">高风险</span></div>
+                    <div class="cell-value beds" id="tubeSlipRiskBeds"></div>
+                </div>
+            </div>
+            <!-- 责任护士 -->
+            <div class="row row-nurse">
+                <div class="cell">
+                    <div class="cell-label">责任护士<span class="sub">分管床位</span></div>
+                    <div class="cell-value" id="nurseGroups"><span class="empty">-</span></div>
+                </div>
+            </div>
+            <!-- 血糖监测（今日重点前面） -->
+            <div class="row row-sugar">
+                <div class="cell">
+                    <div class="cell-label">血糖监测</div>
+                    <div class="cell-value sugar">
+                        <table class="sugar-table">
+                            <tbody id="bloodSugar"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <!-- 今日提醒（占满左列剩余空间） -->
+            <div class="row row-focus">
+                <div class="cell">
+                    <div class="cell-label">今日提醒</div>
+                    <div class="cell-value text" id="focus">-</div>
+                </div>
+            </div>
+            <!-- 特殊治疗 -->
+            <div class="row">
+                <div class="cell">
+                    <div class="cell-label">特殊治疗</div>
+                    <div class="cell-value text" id="specialTreatment">-</div>
+                </div>
+            </div>
+            <!-- 备注 -->
+            <div class="row row-remark">
+                <div class="cell">
+                    <div class="cell-label">备注</div>
+                    <div class="cell-value text" id="remark">-</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= 右列（50%） ================= -->
+        <section class="col">
+            <!-- 一级护理 -->
+            <div class="row">
+                <div class="cell">
+                    <div class="cell-label">一级护理<span class="sub">含特级护理</span></div>
+                    <div class="cell-value">
+                        <span class="num" id="level1Count"></span>
+                        <span class="beds" id="level1Beds"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- 病危 + 病重（表头式：上排表头、下排数据） -->
+            <div class="row row-hdr">
+                <div class="cell">
+                    <div class="cell-label">病危</div>
+                    <div class="cell-value">
+                        <span class="num" id="criticalCount"></span>
+                        <span class="beds" id="criticalBeds"></span>
+                    </div>
+                </div>
+                <div class="cell">
+                    <div class="cell-label">病重</div>
+                    <div class="cell-value">
+                        <span class="num" id="severeCount"></span>
+                        <span class="beds" id="severeBeds"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- 管道（病危病重后面，占满右列剩余空间，放不下自动缩字） -->
+            <div class="row row-tubes">
+                <div class="cell">
+                    <div class="cell-label">管道</div>
+                    <div class="cell-value" id="tubes"><span class="empty">-</span></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="board-footer">
+        <span>住院总值班电话：<b id="inpatientDutyPhone">-</b></span>
+        <span>护理总值班电话：<b id="nursingDutyPhone">-</b></span>
+        <span>保卫科中控室电话：<b id="securityPhone">-</b></span>
+        <span>值班医生：<b id="dutyDoctor">-</b></span>
+    </footer>
+</div>
+
+<!-- ================= 设置面板 ================= -->
+<div id="editMask" class="edit-mask" hidden>
+    <div class="edit-panel">
+        <h3>设置（保存后一直生效）</h3>
+        <div class="form-grid">
+            <label>今日手术人数（手填）
+                <input type="number" id="fSurgery" min="0">
+            </label>
+            <label>值班医生（手动输入）
+                <input type="text" id="fDutyDoctor">
+            </label>
+            <label>住院总值班电话
+                <input type="text" id="fInpatientPhone">
+            </label>
+            <label>护理总值班电话
+                <input type="text" id="fNursingPhone">
+            </label>
+            <label>保卫科中控室电话
+                <input type="text" id="fSecurityPhone">
+            </label>
+            <label class="full">今天提醒
+                <textarea id="fFocus" rows="3"></textarea>
+            </label>
+            <label class="full">特殊治疗
+                <textarea id="fSpecial" rows="3"></textarea>
+            </label>
+            <label class="full">备注
+                <textarea id="fRemark" rows="3"></textarea>
+            </label>
+        </div>
+        <div class="form-actions">
+            <button type="button" class="btn" id="cancelBtn">取消</button>
+            <button type="button" class="btn primary" id="saveBtn">保 存</button>
+        </div>
+    </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

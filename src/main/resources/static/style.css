@@ -1,0 +1,726 @@
+/* =====================================================================
+   全屏固定展示：按视口（vw/vh）缩放，禁止滚动，适配 1080p / 4K 电视屏
+   基准：1920×1080（px ≈ vw × 19.2）；左右两列各 50%
+   ===================================================================== */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden; /* 不允许下拉滚动 */
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #f2f4f7;
+    color: #111;
+}
+
+body {
+    padding: 0.6vh 0.7vw;
+}
+
+.board {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: #fff;
+    border: 0.16vw solid #222;
+    border-radius: 0.5vw;
+    padding: 0.6vh 0.9vw 0.35vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 0.2vh 1vw rgba(0, 0, 0, .12);
+}
+
+/* ================= 头部 ================= */
+.board-header {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 0.11vw solid #222;
+    padding-bottom: 0.35vh;
+    margin-bottom: 0.35vh;
+}
+
+.title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.7vw;
+}
+
+/* 标题两段字号、颜色、字重统一 */
+.dept {
+    color: #111;
+    font-size: 2.67vw;
+    font-weight: 800;
+    letter-spacing: 0.2vw;
+}
+
+.main-title {
+    color: #111;
+    font-size: 2.67vw;
+    font-weight: 800;
+    letter-spacing: 0.4vw;
+}
+
+.meta {
+    display: flex;
+    align-items: center;
+    gap: 0.9vw;
+    font-size: 1.13vw;
+    color: #333;
+    white-space: nowrap;
+}
+
+.meta .date {
+    font-size: 1.43vw;
+    font-weight: 700;
+}
+
+.refresh-info b {
+    color: #1565c0;
+}
+
+.btn {
+    border: 0.08vw solid #222;
+    background: #fff;
+    border-radius: 0.3vw;
+    padding: 0.3vh 0.75vw;
+    font-size: 1.07vw;
+    cursor: pointer;
+    font-family: inherit;
+    line-height: 1.4;
+}
+
+.btn:hover {
+    background: #f0f4fa;
+}
+
+.btn.primary {
+    background: #1565c0;
+    border-color: #1565c0;
+    color: #fff;
+}
+
+.btn.primary:hover {
+    background: #0d4fa8;
+}
+
+/* ================= 错误提示 ================= */
+.error-bar {
+    flex-shrink: 0;
+    background: #fdecea;
+    color: #b3261e;
+    border: 0.05vw solid #f5c6c0;
+    border-radius: 0.3vw;
+    padding: 0.25vh 0.6vw;
+    margin-bottom: 0.3vh;
+    font-size: 1.07vw;
+}
+
+.error-bar[hidden] {
+    display: none;
+}
+
+/* ================= 两列布局：各 50% ================= */
+.cols {
+    display: flex;
+    gap: 0.7vw;
+    flex: 1;
+    min-height: 0;
+}
+
+.col {
+    flex: 1 1 50%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border: 0.11vw solid #222;
+    overflow: hidden;
+}
+
+/* ================= 行 / 单元 ================= */
+/* 普通行按内容撑高（一行），剩余空间给 今日重点 / 管道 */
+.row {
+    display: flex;
+    border-bottom: 0.08vw solid #222;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.row:last-child {
+    border-bottom: none;
+}
+
+.row-focus {
+    flex: 1 1 0;      /* 左列多余空间全给今日重点 */
+}
+
+.row-tubes {
+    flex: 1 1 0;      /* 右列多余空间全给管道 */
+}
+
+/* 合并行：一行多组，每组 = 标签 + 值 */
+.cell {
+    flex: 1;
+    display: flex;
+    min-width: 0;
+    border-right: 0.08vw solid #222;
+}
+
+.cell:last-child {
+    border-right: none;
+}
+
+/* 总人数/手术：内容固定宽；转床（.cell-grow）占剩余全部空间 */
+.row-top .cell {
+    flex: 0 1 auto;
+}
+
+.row-top .cell.cell-grow {
+    flex: 1 1 auto;
+}
+
+.cell-label {
+    width: 7.6vw;
+    flex-shrink: 0;
+    background: #f7f7f7;
+    border-right: 0.08vw solid #222;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    font-weight: 700;
+    font-size: 1.31vw;
+    padding: 0.2vh 0.2vw;
+    text-align: center;
+    line-height: 1.3;
+    overflow: hidden;
+}
+
+.cell-label .sub {
+    font-size: 0.92vw;
+    font-weight: 400;
+    color: #666;
+}
+
+.cell-value {
+    flex: 1;
+    min-width: 0;
+    padding: 0.3vh 0.7vw;
+    display: flex;
+    flex-wrap: nowrap;      /* 普通行保持一行 */
+    align-content: center;
+    align-items: center;
+    gap: 0.3vh 0.9vw;
+    font-size: 1.43vw;
+    color: #1565c0;
+    font-weight: 600;
+    line-height: 1.45;
+    word-break: break-all;
+    overflow: hidden;
+}
+
+/* 总人数 / 手术（class="cell-value num"）与其它“X人”同字号 */
+.cell-value.num {
+    font-size: 2.13vw;
+    font-weight: 800;
+}
+
+.cell-value .num {
+    font-size: 2.13vw;
+    font-weight: 800;
+}
+
+.cell-value .beds {
+    font-size: 1.43vw;
+    font-weight: 600;
+    color: #1565c0;
+    min-width: 0;
+    /* 科室住满时换行完整展示，不用省略号截断 */
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-all;
+}
+
+.cell-value .beds:empty::before {
+    content: "-";
+    color: #999;
+}
+
+.cell-value.text {
+    display: block;
+    white-space: pre-wrap;
+    color: #1565c0;
+    font-weight: 600;
+    overflow: hidden;
+}
+
+.cell-value.text:empty::before {
+    content: "-";
+    color: #999;
+}
+
+.cell-value .empty {
+    color: #999;
+    font-weight: 400;
+}
+
+/* ================= 表头式行：上排表头、下排数据 ================= */
+/* 适用：防跌倒/防压疮/防导管滑脱、入院/出院/手术、病危/病重 */
+.row-hdr .cell {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.row-hdr .cell-label {
+    width: auto;
+    border-right: none;
+    border-bottom: 0.08vw solid #222;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.2vh 0.5vw;
+    padding: 0.3vh 0.2vw;
+}
+
+.row-hdr .cell-value {
+    flex: 1;
+    align-items: center;
+    align-content: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    text-align: left;
+    padding-top: 0.4vh;
+    white-space: normal;
+    word-break: break-all;
+}
+
+/* 表头式行占满整行宽度，床号可换行不截断 */
+.row-hdr .cell-value .beds {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+}
+
+/* ================= 责任护士 ================= */
+.row-nurse .cell-value {
+    flex-wrap: wrap;
+    align-items: baseline;
+    align-content: flex-start;
+    justify-content: flex-start;
+    gap: 0.5vh 2.4vw;   /* 行距 + 组间左右间距 */
+    padding-top: 0.5vh;
+}
+
+.nurse-group {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.6vw;         /* 组内：姓名 ↔ 床号 */
+}
+
+.nurse-name {
+    background: #e3f0ff;
+    border: 0.05vw solid #90bff0;
+    border-radius: 0.2vw;
+    padding: 0.1vh 0.8vw;
+    font-size: 1.43vw;
+    color: #0d4fa8;
+}
+
+/* ================= 今日重点（左列大行） ================= */
+.row-focus .cell-value {
+    align-items: flex-start;
+    align-content: flex-start;
+    text-align: left;
+    padding-top: 0.5vh;
+}
+
+/* ================= 备注（右列小行，空则留白） ================= */
+.row-remark .cell-value {
+    display: block;
+    text-align: left;
+    white-space: pre-wrap;
+    padding-top: 0.3vh;
+}
+
+.row-remark .cell-value:empty::before {
+    content: none;
+}
+
+/* ================= 管道（Grid 三列，放不下时 JS 自动缩字） ================= */
+.row-tubes .cell-value {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);   /* 一行两列 */
+    column-gap: 1vw;
+    row-gap: 0.4vh;
+    align-content: start;      /* 从上往下填充，内容绝不丢 */
+    font-weight: 500;
+    padding: 0.3vh 0.5vw;
+    overflow: hidden;
+    --tube-scale: 1;           /* 自动缩放系数，由 app.js 调整 */
+}
+
+.tube-bed {
+    border-left: 0.2vw solid #1565c0;
+    padding-left: 0.4vw;
+    min-width: 0;
+}
+
+.tube-bed-name {
+    font-size: calc(1.24vw * var(--tube-scale, 1));
+    font-weight: 800;
+    margin-bottom: 0.1vh;
+}
+
+.tube-line {
+    font-size: calc(1.10vw * var(--tube-scale, 1));
+    font-weight: 500;
+    display: flex;
+    gap: 0.5vw;
+    flex-wrap: wrap;
+    padding: 0.08vh 0;
+}
+
+.tube-line .t-type {
+    color: #1565c0;
+}
+
+.tube-line .t-expiry {
+    color: #1565c0;
+}
+
+.tube-line.no-expiry .t-expiry,
+.tube-line.today .t-expiry {
+    color: #d32f2f;
+    font-weight: 800;
+}
+
+/* ================= 血糖监测（一行三组） ================= */
+.row-sugar .cell-value {
+    padding: 0.2vh 0.5vw;
+    display: block;
+}
+
+.sugar-table {
+    width: 100%;
+    height: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.sugar-table td {
+    border: 0.05vw solid #bbb;
+    padding: 0.2vh 0.45vw;
+    font-size: 1.21vw;
+    color: #1565c0;
+    font-weight: 600;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.sugar-table td.freq {
+    width: 5.5vw;
+    background: #f7f7f7;
+    color: #111;
+    font-weight: 800;
+    text-align: center;
+}
+
+/* ================= 底部 ================= */
+.board-footer {
+    flex-shrink: 0;
+    border-top: 0.11vw solid #222;
+    margin-top: 0.35vh;
+    padding-top: 0.35vh;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 0.5vw;
+    font-size: 1.24vw;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.board-footer b {
+    color: #1565c0;
+    font-size: 1.36vw;
+    letter-spacing: 0.05vw;
+}
+
+/* ================= 设置面板 ================= */
+.edit-mask {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 99;
+}
+
+.edit-mask[hidden] {
+    display: none;
+}
+
+.edit-panel {
+    background: #fff;
+    border-radius: 0.5vw;
+    width: 40vw;
+    max-width: 92vw;
+    max-height: 90vh;
+    overflow: auto;
+    padding: 1.5vh 1.5vw;
+}
+
+.edit-panel h3 {
+    font-size: 1.54vw;
+    margin-bottom: 1vh;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8vh 0.8vw;
+}
+
+.form-grid label {
+    font-size: 1.13vw;
+    font-weight: 600;
+    color: #333;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3vh;
+}
+
+.form-grid label.full {
+    grid-column: 1 / -1;
+}
+
+.form-grid input,
+.form-grid textarea {
+    border: 0.08vw solid #999;
+    border-radius: 0.3vw;
+    padding: 0.4vh 0.5vw;
+    font-size: 1.19vw;
+    font-family: inherit;
+    color: #111;
+}
+
+.form-grid input:focus,
+.form-grid textarea:focus {
+    outline: none;
+    border-color: #1565c0;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6vw;
+    margin-top: 1vh;
+}
+
+/* ================= 夜间模式：深蓝背景 + 全部白色字体，该红的保持红色 ================= */
+.mode-btn {
+    font-size: 1.15vw;
+    padding: 0.2vh 0.55vw;
+    line-height: 1.3;
+}
+
+body[data-mode="night"] {
+    background: #0e2a55;              /* 深蓝背景 */
+    color: #ffffff;
+}
+
+body[data-mode="night"] .board {
+    background: #12305e;              /* 深蓝看板 */
+    border-color: #3a68a8;
+    box-shadow: none;
+}
+
+body[data-mode="night"] .board-header {
+    border-bottom-color: #3a68a8;
+}
+
+body[data-mode="night"] .dept,
+body[data-mode="night"] .main-title {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .meta {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .refresh-info b,
+body[data-mode="night"] .meta .date {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .btn {
+    background: #1a3f7a;
+    border-color: #5a8fd4;
+    color: #ffffff;
+}
+
+body[data-mode="night"] .btn:hover {
+    background: #24519a;
+}
+
+body[data-mode="night"] .btn.primary {
+    background: #1565c0;
+    border-color: #4a90e2;
+    color: #ffffff;
+}
+
+body[data-mode="night"] .col {
+    border-color: #3a68a8;
+}
+
+body[data-mode="night"] .row {
+    border-bottom-color: #3a68a8;
+}
+
+body[data-mode="night"] .cell {
+    border-right-color: #3a68a8;
+}
+
+body[data-mode="night"] .cell-label {
+    background: #0f2f5c;
+    color: #ffffff;
+    border-right-color: #3a68a8;
+}
+
+body[data-mode="night"] .cell-label .sub {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .row-hdr .cell-label {
+    border-bottom-color: #3a68a8;
+}
+
+/* 所有字体改为白色 */
+body[data-mode="night"] .cell-value,
+body[data-mode="night"] .cell-value .beds,
+body[data-mode="night"] .cell-value.text,
+body[data-mode="night"] .cell-value .num,
+body[data-mode="night"] .cell-value.num,
+body[data-mode="night"] .cell-value .beds:empty::before,
+body[data-mode="night"] .cell-value.text:empty::before,
+body[data-mode="night"] .cell-value .empty {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .nurse-name {
+    background: #1d4e8f;
+    border-color: #5a8fd4;
+    color: #ffffff;
+}
+
+body[data-mode="night"] .tube-bed {
+    border-left-color: #5a8fd4;
+}
+
+body[data-mode="night"] .tube-line .t-type,
+body[data-mode="night"] .tube-line .t-expiry {
+    color: #ffffff;
+}
+
+/* 该红的还是红：有效期：无 / 今天到期 */
+body[data-mode="night"] .tube-line.no-expiry .t-expiry,
+body[data-mode="night"] .tube-line.today .t-expiry {
+    color: #ff5252;
+}
+
+body[data-mode="night"] .sugar-table td {
+    border-color: #3a68a8;
+    color: #ffffff;
+}
+
+body[data-mode="night"] .sugar-table td.freq {
+    background: #0f2f5c;
+    color: #ffffff;
+}
+
+body[data-mode="night"] .board-footer {
+    border-top-color: #3a68a8;
+}
+
+body[data-mode="night"] .board-footer b {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .edit-mask {
+    background: rgba(0, 0, 0, .65);
+}
+
+body[data-mode="night"] .edit-panel {
+    background: #12305e;
+}
+
+body[data-mode="night"] .edit-panel h3,
+body[data-mode="night"] .form-grid label {
+    color: #ffffff;
+}
+
+body[data-mode="night"] .form-grid input,
+body[data-mode="night"] .form-grid textarea {
+    background: #0e2a55;
+    color: #ffffff;
+    border-color: #5a8fd4;
+}
+
+/* 全屏按钮：SVG 图标 */
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.3vh 0.5vw;
+}
+
+.icon-btn .icon {
+    width: 1.3vw;
+    height: 1.3vw;
+    display: block;
+}
+
+/* 右上角空白处悬浮图标：绝对定位，不占版面空间 */
+.corner-icons {
+    position: absolute;
+    top: 0.3vh;
+    right: 0.7vw;
+    display: flex;
+    align-items: center;
+    gap: 0.9vw;
+    z-index: 20;
+}
+
+.icon-plain {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 1.25vw;
+    line-height: 1;
+    padding: 0.1vh 0.2vw;
+    color: inherit;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-plain:hover {
+    opacity: 0.65;
+}
+
+.icon-plain .icon {
+    width: 1.3vw;
+    height: 1.3vw;
+    display: block;
+}

@@ -1,0 +1,9 @@
+target/
+data/
+config/
+*.log
+board-test.json
+headless-shot.png
+.idea/
+*.iml
+.history/
