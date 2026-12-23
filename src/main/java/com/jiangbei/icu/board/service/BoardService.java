@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -104,6 +106,34 @@ public class BoardService {
         // 夜间模式时间段配置（下发给前端）
         resp.setNightStart(properties.getNightStart());
         resp.setNightEnd(properties.getNightEnd());
+
+        // ===== 服务器时间驱动：展示与判断都不依赖客户端（电视）时钟 =====
+        long nowMs = System.currentTimeMillis();
+        resp.setServerTimeMs(nowMs);
+
+        // 下一个 3 分钟对齐刷新点（服务器时间）
+        long intervalMs = 3 * 60_000L;
+        long nextRefreshMs = (nowMs / intervalMs + 1) * intervalMs;
+        resp.setNextRefreshMs(nextRefreshMs);
+        resp.setNextRefreshAt(ZonedDateTime.ofInstant(Instant.ofEpochMilli(nextRefreshMs), zone)
+                .format(TIME_KEY));
+
+        // 服务器时间判定的夜间模式 + 下一个切换点
+        int startMin = parseHm(properties.getNightStart(), 21 * 60);
+        int endMin = parseHm(properties.getNightEnd(), 6 * 60);
+        ZonedDateTime nowZ = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMs), zone);
+        int curMin = nowZ.getHour() * 60 + nowZ.getMinute();
+        boolean night = startMin <= endMin
+                ? (curMin >= startMin && curMin < endMin)
+                : (curMin >= startMin || curMin < endMin);
+        resp.setMode(night ? "night" : "day");
+        int targetMin = night ? endMin : startMin;
+        LocalDateTime target = LocalDateTime.of(nowZ.toLocalDate(),
+                LocalTime.of(targetMin / 60, targetMin % 60));
+        if (!target.atZone(zone).toInstant().isAfter(Instant.ofEpochMilli(nowMs))) {
+            target = target.plusDays(1);
+        }
+        resp.setNextSwitchMs(target.atZone(zone).toInstant().toEpochMilli());
 
         // ---- 床号映射：patient.hisBed -> configBed.showName ----
         Map<String, String> bedMap = loadBedMap(sc);
@@ -477,9 +507,21 @@ public class BoardService {
                 type = "未知管道";
             }
             Date startTime = t.getDate("startTime");
-            Number validDate = asNumber(t.get("validDate"));
+            // 有效期可能存两个字段：validDate（数字天数）/ validDateStr（“无”或天数字符串）
+            Object rawValid = t.get("validDate");
+            Number validDate = asNumber(rawValid);
+            Object rawStr = t.get("validDateStr");
+            String validStr = rawStr instanceof String ? ((String) rawStr).trim() : null;
+            if (validDate == null && validStr != null && !validStr.isEmpty()) {
+                try {
+                    validDate = Double.parseDouble(validStr);   // 数字字符串按天数处理
+                } catch (NumberFormatException ignore) {
+                    // 非数字（如“无”），走下面的判断
+                }
+            }
             String expiry = null;
-            boolean noExpiry = true;
+            boolean noExpiry = false;      // 空值 → 红色“有效期 未填”
+            boolean markedNone = false;    // 填写“无” → 蓝色“有效期 无”（不标红）
             boolean expiringToday = false;
             if (validDate != null && startTime != null) {
                 LocalDate expiryDate = Instant.ofEpochMilli(startTime.getTime())
@@ -487,12 +529,18 @@ public class BoardService {
                         .toLocalDate()
                         .plusDays(validDate.longValue());
                 expiry = expiryDate.format(EXPIRY_FMT);
-                noExpiry = false;
                 // 有效期刚好是今天（东八区）→ 前端标红
                 expiringToday = expiryDate.equals(LocalDate.now(zone));
+            } else if ((validStr != null && validStr.contains("无"))
+                    || (rawValid instanceof String && ((String) rawValid).trim().contains("无"))) {
+                // 明确填写了“无”
+                markedNone = true;
+            } else {
+                // 空值（null / 缺失 / 非数字且非“无”）
+                noExpiry = true;
             }
             byPid.computeIfAbsent(pid, k -> new ArrayList<>())
-                    .add(new BoardResponse.TubeLine(type, expiry, noExpiry, expiringToday));
+                    .add(new BoardResponse.TubeLine(type, expiry, noExpiry, markedNone, expiringToday));
         }
 
         Map<String, List<BoardResponse.TubeLine>> byBed = new LinkedHashMap<>();
@@ -597,5 +645,18 @@ public class BoardService {
 
     private static Number asNumber(Object value) {
         return value instanceof Number ? (Number) value : null;
+    }
+
+    /** 解析 "HH:mm" 为分钟数，失败返回默认值 */
+    private static int parseHm(String s, int defMinutes) {
+        if (s == null || s.trim().isEmpty()) {
+            return defMinutes;
+        }
+        String[] parts = s.trim().split(":");
+        try {
+            return Integer.parseInt(parts[0].trim()) * 60 + Integer.parseInt(parts[1].trim());
+        } catch (Exception e) {
+            return defMinutes;
+        }
     }
 }

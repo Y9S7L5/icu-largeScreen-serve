@@ -58,6 +58,57 @@ public class BoardResponse {
     private String nightStart;
     private String nightEnd;
 
+    /** 服务器当前时间（epoch ms），前端据此校正本机时钟偏差 */
+    private long serverTimeMs;
+    /** 服务器判定的当前自动模式：night / day */
+    private String mode;
+    /** 下一个模式切换点（epoch ms，服务器时间） */
+    private long nextSwitchMs;
+    /** 下一个自动刷新点（epoch ms，服务器时间，3 分钟对齐） */
+    private long nextRefreshMs;
+    /** 下一个自动刷新点展示文本 HH:mm:ss（服务器时区） */
+    private String nextRefreshAt;
+
+    public long getServerTimeMs() {
+        return serverTimeMs;
+    }
+
+    public void setServerTimeMs(long serverTimeMs) {
+        this.serverTimeMs = serverTimeMs;
+    }
+
+    public String getMode() {
+        return mode;
+    }
+
+    public void setMode(String mode) {
+        this.mode = mode;
+    }
+
+    public long getNextSwitchMs() {
+        return nextSwitchMs;
+    }
+
+    public void setNextSwitchMs(long nextSwitchMs) {
+        this.nextSwitchMs = nextSwitchMs;
+    }
+
+    public long getNextRefreshMs() {
+        return nextRefreshMs;
+    }
+
+    public void setNextRefreshMs(long nextRefreshMs) {
+        this.nextRefreshMs = nextRefreshMs;
+    }
+
+    public String getNextRefreshAt() {
+        return nextRefreshAt;
+    }
+
+    public void setNextRefreshAt(String nextRefreshAt) {
+        this.nextRefreshAt = nextRefreshAt;
+    }
+
     public String getNightStart() {
         return nightStart;
     }
@@ -353,20 +404,23 @@ public class BoardResponse {
     /** 单条管道：类型 + 有效期 */
     public static class TubeLine {
         private String type;
-        /** 有效期 MM-dd，noExpiry=true 时为空 */
+        /** 有效期 MM-dd，无值时为空 */
         private String expiry;
-        /** 未配置 validDate 时为 true，前端红色提示“有效期：无” */
+        /** validDate 为空值 → 前端红色提示“有效期 未填” */
         private boolean noExpiry;
+        /** validDate 填写为“无” → 前端正常蓝色显示“有效期 无”（不标红） */
+        private boolean markedNone;
         /** 有效期刚好是今天（东八区），前端标红 */
         private boolean expiringToday;
 
         public TubeLine() {
         }
 
-        public TubeLine(String type, String expiry, boolean noExpiry, boolean expiringToday) {
+        public TubeLine(String type, String expiry, boolean noExpiry, boolean markedNone, boolean expiringToday) {
             this.type = type;
             this.expiry = expiry;
             this.noExpiry = noExpiry;
+            this.markedNone = markedNone;
             this.expiringToday = expiringToday;
         }
 
@@ -392,6 +446,14 @@ public class BoardResponse {
 
         public void setNoExpiry(boolean noExpiry) {
             this.noExpiry = noExpiry;
+        }
+
+        public boolean isMarkedNone() {
+            return markedNone;
+        }
+
+        public void setMarkedNone(boolean markedNone) {
+            this.markedNone = markedNone;
         }
 
         public boolean isExpiringToday() {

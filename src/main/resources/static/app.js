@@ -28,6 +28,17 @@ function bedsText(beds) {
 let nightStartMin = 21 * 60;
 let nightEndMin = 6 * 60;
 
+// ===== 服务器时间驱动（电视本机时钟不准也不影响） =====
+let serverOffsetMs = 0;        // 服务器时间 - 本机时间
+let serverAutoMode = null;     // 服务器判定的模式 night/day
+let nextSwitchAtMs = 0;        // 下一个模式切换点（服务器 epoch）
+let nextRefreshAtMs = 0;       // 下一个刷新点（服务器 epoch）
+
+/** 服务器当前时间（epoch ms） */
+function serverNowMs() {
+    return Date.now() + serverOffsetMs;
+}
+
 function parseHm(s, defMin) {
     if (!s) {
         return defMin;
@@ -40,6 +51,10 @@ function parseHm(s, defMin) {
 }
 
 function autoMode() {
+    // 优先用服务器判定结果；首屏数据到达前用本机时间兜底
+    if (serverAutoMode) {
+        return serverAutoMode;
+    }
     const now = new Date();
     const cur = now.getHours() * 60 + now.getMinutes();
     let night;
@@ -52,37 +67,72 @@ function autoMode() {
 }
 
 let modeOverride = null;
+let modeOverrideUntil = 0;   // 手动覆盖失效时间（下一个自动切换点）
 try {
     const saved = localStorage.getItem('icuBoardMode');
     if (saved === 'day' || saved === 'night') {
         modeOverride = saved;
+        modeOverrideUntil = parseInt(localStorage.getItem('icuBoardModeUntil') || '0', 10) || 0;
     }
 } catch (e) { /* 忽略 */ }
 
+/** 下一个自动切换点（epoch ms）：优先服务器下发，兜底本机计算 */
+function nextSwitchTime() {
+    if (nextSwitchAtMs) {
+        return nextSwitchAtMs;
+    }
+    const now = new Date();
+    const inNight = autoMode() === 'night';
+    const target = inNight ? nightEndMin : nightStartMin;
+    const d = new Date(now.getTime());
+    d.setHours(Math.floor(target / 60), target % 60, 0, 0);
+    if (d.getTime() <= now.getTime()) {
+        d.setDate(d.getDate() + 1);
+    }
+    return d.getTime();
+}
+
+function clearModeOverride() {
+    modeOverride = null;
+    modeOverrideUntil = 0;
+    try {
+        localStorage.removeItem('icuBoardMode');
+        localStorage.removeItem('icuBoardModeUntil');
+    } catch (e) { /* 忽略 */ }
+}
+
 function applyMode() {
+    // 手动覆盖只在当前时段有效（失效时间按服务器时钟比较）：跨过切换点后恢复跟随
+    // （没有失效时间的旧残留覆盖也一并清除）
+    if (modeOverride && (!modeOverrideUntil || serverNowMs() >= modeOverrideUntil)) {
+        clearModeOverride();
+    }
     const mode = modeOverride || autoMode();
     document.body.setAttribute('data-mode', mode);
     const btn = $('modeBtn');
     if (btn) {
         btn.textContent = mode === 'night' ? '☀️' : '🌙';
         btn.title = mode === 'night'
-            ? '当前：夜间模式（点击切换白间，切回自动时段则恢复自动）'
-            : '当前：白间模式（点击切换夜间，切回自动时段则恢复自动）';
+            ? '当前：夜间模式（手动切换仅本时段有效，到点自动恢复）'
+            : '当前：白间模式（手动切换仅本时段有效，到点自动恢复）';
     }
 }
 
 function toggleMode() {
     const cur = modeOverride || autoMode();
     const next = cur === 'night' ? 'day' : 'night';
-    // 切回到当前时段自动应有的模式 → 清除手动覆盖，恢复自动
-    modeOverride = (next === autoMode()) ? null : next;
-    try {
-        if (modeOverride) {
+    if (next === autoMode()) {
+        // 切回到当前时段自动应有的模式 → 清除手动覆盖，恢复自动
+        clearModeOverride();
+    } else {
+        // 手动覆盖：有效到下一个自动切换点（如白天手动切夜间 → 21:00 起恢复自动）
+        modeOverride = next;
+        modeOverrideUntil = nextSwitchTime();
+        try {
             localStorage.setItem('icuBoardMode', modeOverride);
-        } else {
-            localStorage.removeItem('icuBoardMode');
-        }
-    } catch (e) { /* 忽略 */ }
+            localStorage.setItem('icuBoardModeUntil', String(modeOverrideUntil));
+        } catch (e) { /* 忽略 */ }
+    }
     applyMode();
 }
 
@@ -180,7 +230,23 @@ function render(data) {
     setText('securityPhone', manual.securityPhone);
     setText('dutyDoctor', manual.dutyDoctor);
 
-    // 夜间模式时间段配置 + 按当前时间应用模式
+    // ===== 服务器时间驱动：校正本机时钟偏差，展示与判断都用服务器时间 =====
+    if (data.serverTimeMs) {
+        serverOffsetMs = data.serverTimeMs - Date.now();
+    }
+    if (data.mode) {
+        serverAutoMode = data.mode;
+    }
+    if (data.nextSwitchMs) {
+        nextSwitchAtMs = data.nextSwitchMs;
+    }
+    if (data.nextRefreshMs) {
+        nextRefreshAtMs = data.nextRefreshMs;
+    }
+    if (data.nextRefreshAt) {
+        $('nextRefresh').textContent = data.nextRefreshAt;   // 服务器时区的下次刷新时间
+    }
+    // 时间段配置兜底（首屏数据到达前本地判定用）
     nightStartMin = parseHm(data.nightStart, 21 * 60);
     nightEndMin = parseHm(data.nightEnd, 6 * 60);
     applyMode();
@@ -228,13 +294,19 @@ function renderTubes(tubes) {
             const line = document.createElement('div');
             line.className = 'tube-line'
                 + (t.noExpiry ? ' no-expiry' : '')
-                + (t.expiringToday ? ' today' : '');
+                + (t.expiringToday && !t.noExpiry && !t.markedNone ? ' today' : '');
             const type = document.createElement('span');
             type.className = 't-type';
             type.textContent = t.type;
             const expiry = document.createElement('span');
             expiry.className = 't-expiry';
-            expiry.textContent = t.noExpiry ? '有效期：无' : ('有效期 ' + t.expiry);
+            if (t.noExpiry) {
+                expiry.textContent = '有效期 未填';          // 空值 → 红色
+            } else if (t.markedNone) {
+                expiry.textContent = '有效期 无';            // 填“无” → 不红
+            } else {
+                expiry.textContent = '有效期 ' + t.expiry;
+            }
             line.appendChild(type);
             line.appendChild(expiry);
             bedBox.appendChild(line);
@@ -364,11 +436,18 @@ function msUntilNextRefresh() {
 }
 
 function scheduleRefresh() {
-    const delay = Math.max(1000, msUntilNextRefresh());
-    const next = new Date(Date.now() + delay);
-    $('nextRefresh').textContent = pad(next.getHours()) + ':' + pad(next.getMinutes()) + ':00';
+    let delay;
+    if (nextRefreshAtMs) {
+        // 服务器下发的刷新点（服务器 epoch）→ 用校正后的服务器现在时间算剩余毫秒
+        delay = Math.max(1000, nextRefreshAtMs - serverNowMs());
+    } else {
+        // 首屏前兜底：按本机时钟对齐 3 分钟
+        delay = Math.max(1000, msUntilNextRefresh());
+        const next = new Date(Date.now() + delay);
+        $('nextRefresh').textContent = pad(next.getHours()) + ':' + pad(next.getMinutes()) + ':00';
+    }
     setTimeout(async function () {
-        applyMode();   // 每次刷新时按时间段重新判定（无手动覆盖时整点自动切换）
+        applyMode();   // 每次刷新时按服务器时间重新判定（无手动覆盖时到点自动切换）
         await loadBoard();
         scheduleRefresh();
     }, delay);
